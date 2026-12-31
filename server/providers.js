@@ -117,6 +117,16 @@ const baota = {
       if (result.status !== true) throw new PanelError('宝塔未确认站点操作成功', true);
     }
   },
+  async password(node, host, password) {
+    const account = await btFind(node, 'ftps', host.username);
+    if (!account || account.path !== sitePath(node, host) || !remoteIdValid(account.id)) {
+      throw new PanelError('无法确认宝塔 FTP 账号归属');
+    }
+    const result = await btRequest(node, '/ftp', 'SetUserPassword', {
+      id: String(account.id), ftp_username: host.username, new_password: password,
+    }, true);
+    if (result.status !== true) throw new PanelError('宝塔未确认密码已修改', true);
+  },
 };
 
 const easypanel = {
@@ -137,6 +147,12 @@ const easypanel = {
       await easyRequest(node, 'update_vh', { ...params, status: operation === 'suspend' ? '1' : '0' }, true);
     }
   },
+  async password(node, host, password) {
+    await easyRequest(node, 'change_password', { name: host.remoteId, passwd: password }, true);
+  },
+  async replan(node, host, plan) {
+    await easyRequest(node, 'add_vh', { edit: '1', name: host.remoteId, product_id: plan.template }, true);
+  },
 };
 
 const simulation = {
@@ -148,6 +164,12 @@ const simulation = {
     return node.provider === 'easypanel' ? host.username : 'sim-' + host.id;
   },
   async change(node) {
+    await this.test(node);
+  },
+  async password(node) {
+    await this.test(node);
+  },
+  async replan(node) {
     await this.test(node);
   },
 };
