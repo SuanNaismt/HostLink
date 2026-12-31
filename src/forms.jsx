@@ -12,11 +12,13 @@ const initialDate = () => localInput(Date.now() + 30 * 86400000);
 export function Editor({ state, data, isAdmin, save, close, busy }) {
   const [form] = Form.useForm();
   const current = state.item;
+  const target = state.target;
   const kind = state.kind;
   const name = { hosts: '开通主机', nodes: current ? '编辑节点' : '添加节点',
     plans: current ? '编辑套餐' : '创建套餐', resellers: current ? '编辑分销商' : '添加分销商' }[kind];
   const defaults = {
-    hosts: { externalId: 'manual-' + crypto.randomUUID().slice(0, 12), expiresAt: initialDate() },
+    hosts: { externalId: 'manual-' + crypto.randomUUID().slice(0, 12), expiresAt: initialDate(),
+      ...(target && { resellerId: target.id, domain: target.domain || undefined }) },
     nodes: { provider: 'easypanel', capacity: 100, siteRoot: '/www/wwwroot', ftpPort: 21, enabled: true },
     plans: { storage: 1024, traffic: 30, price: 19, enabled: true },
     resellers: { quota: 50, planIds: [], enabled: true },
@@ -26,12 +28,15 @@ export function Editor({ state, data, isAdmin, save, close, busy }) {
   const provider = Form.useWatch('provider', form) || initial.provider;
   const nodeId = Form.useWatch('nodeId', form) || initial.nodeId;
   const resellerId = Form.useWatch('resellerId', form);
-  const account = data.resellers.find((item) => item.id === resellerId);
+  const account = target ?? data.resellers.find((item) => item.id === resellerId);
   const choices = data.plans.filter((item) => item.enabled && (!account || account.planIds.includes(item.id))
     && (!isAdmin || data.nodes.find((node) => node.id === item.nodeId)?.enabled));
 
   function submit(values) {
-    if (kind === 'hosts') values.expiresAt = new Date(values.expiresAt).toISOString();
+    if (kind === 'hosts') {
+      values.expiresAt = new Date(values.expiresAt).toISOString();
+      if (target) values.resellerId = target.id;
+    }
     if (kind === 'plans') values.price = Math.round(values.price * 100);
     if (kind === 'nodes' && !values.secret?.trim()) delete values.secret;
     if (kind === 'nodes' && !values.ftpHost?.trim()) delete values.ftpHost;
@@ -42,7 +47,8 @@ export function Editor({ state, data, isAdmin, save, close, busy }) {
     <Form layout="vertical" form={form} initialValues={initial} onFinish={submit} className="editor-form">
       {kind === 'hosts' && <>
         {field('domain', '主机域名', <Input placeholder="www.example.com" />)}
-        {isAdmin && field('resellerId', '分销商', <Select allowClear placeholder="直管主机" onChange={() => form.setFieldValue('planCode', undefined)}
+        {target && <Alert title={`代开给 ${target.login}`} type="info" showIcon />}
+        {!target && isAdmin && field('resellerId', '分销商', <Select allowClear placeholder="直管主机" onChange={() => form.setFieldValue('planCode', undefined)}
           options={data.resellers.filter((item) => item.enabled).map((item) => ({ value: item.id, label: item.name }))} />, { rules: [] })}
         {field('planCode', '主机套餐', <Select placeholder="选择可用套餐" options={choices.map((item) => ({ value: item.code, label: `${item.name} · ${item.code}` }))} />)}
         <div className="form-grid">
@@ -89,7 +95,7 @@ export function Editor({ state, data, isAdmin, save, close, busy }) {
   </Modal>;
 }
 
-export function HostDialog({ state, close, run, busy, host, credentials, showCredentials, isAdmin }) {
+export function HostDialog({ state, close, run, busy, host, credentials, showCredentials, isAdmin, plans }) {
   const [form] = Form.useForm();
   const { mode } = state;
   const applied = Form.useWatch('applied', form);
@@ -133,6 +139,10 @@ export function HostDialog({ state, close, run, busy, host, credentials, showCre
     <Form layout="vertical" form={form} onFinish={commit}
       initialValues={{ expiresAt: localInput(Math.max(Date.now(), +new Date(host.expiresAt)) + 30 * 86400000) }}>
       {(mode === 'renew' || mode === 'retry') && field('expiresAt', '到期时间', <Input type="datetime-local" />)}
+      {mode === 'password' && field('password', '新的主机密码', <Input.Password autoComplete="new-password" placeholder="12–64 位，允许 !@._-" />)}
+      {mode === 'replan' && field('planCode', '同节点的新套餐', <Select options={plans.filter((plan) =>
+        plan.enabled && plan.nodeId === host.nodeId && plan.id !== host.planId)
+        .map((plan) => ({ value: plan.code, label: plan.name }))} />)}
       {mode === 'resolve' && <>
         {field('applied', '上游实际结果', <Select options={[{ value: true, label: '上游已完成该操作' }, { value: false, label: '上游未执行该操作' }]} />)}
         {applied && host.provider === 'baota' && host.pending === 'create' && field('remoteId', '宝塔站点 ID', <Input inputMode="numeric" />)}

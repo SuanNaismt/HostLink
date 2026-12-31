@@ -13,7 +13,11 @@ export const pages = [
   { key: 'nodes', title: '节点管理', icon: DeploymentUnitOutlined, group: '资源管理', admin: true },
   { key: 'plans', title: '套餐管理', icon: AppstoreOutlined, group: '资源管理' },
   { key: 'resellers', title: '分销商', icon: TeamOutlined, group: '分销运营', admin: true },
+  { key: 'accounts', title: '对接账户', icon: TeamOutlined, group: '分销运营', manager: true },
+  { key: 'vouchers', title: '开通卡密', icon: CreditCardOutlined, group: '分销运营' },
   { key: 'integrations', title: '财务对接', icon: ApiOutlined, group: '分销运营' },
+  { key: 'account', title: '账户中心', icon: UserOutlined, group: '工作台' },
+  { key: 'announcements', title: '站内公告', icon: AuditOutlined, group: '工作台' },
   { key: 'activity', title: '操作日志', icon: AuditOutlined, group: '分销运营' },
 ];
 export const providers = { easypanel: 'EasyPanel', baota: '宝塔面板' };
@@ -31,6 +35,12 @@ export const actions = {
   addPlan: ['添加套餐', AppstoreOutlined, 'purple'], updatePlan: ['编辑套餐', SettingOutlined, 'blue'],
   addReseller: ['添加分销商', UserOutlined, 'green'], updateReseller: ['编辑分销商', SettingOutlined, 'blue'],
   rotate: ['轮换令牌', ReloadOutlined, 'amber'], resolve: ['核对操作', AuditOutlined, 'blue'],
+  password: ['修改主机密码', SettingOutlined, 'amber'], replan: ['更换主机套餐', AppstoreOutlined, 'purple'],
+  issueAccount: ['发放对接账户', UserOutlined, 'green'], editAccount: ['编辑对接账户', SettingOutlined, 'blue'],
+  activateAccount: ['激活对接账户', UserOutlined, 'green'], accountPassword: ['修改账户密码', SettingOutlined, 'amber'],
+  issueVoucher: ['发放卡密', CreditCardOutlined, 'green'], revokeVoucher: ['撤销卡密', CreditCardOutlined, 'amber'],
+  notice: ['发布公告', AuditOutlined, 'blue'],
+  deleteNode: ['删除节点', DeploymentUnitOutlined, 'red'], deletePlan: ['删除套餐', AppstoreOutlined, 'red'],
 };
 
 export function Brand() {

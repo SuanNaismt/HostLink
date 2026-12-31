@@ -40,8 +40,12 @@ export function Hosts({ hosts, filters, setFilters, show, create, action, isAdmi
         const mode = row.status === 'active' ? 'suspend' : 'resume';
         items.push({ key: mode, name: actions[mode][0], run: () => action(row, mode) },
           { key: 'renew', name: '续费主机', run: () => action(row, 'renew') });
+        if (row.hasCredentials) items.push({ key: 'password', name: actions.password[0], run: () => action(row, 'password') });
+        if (row.provider === 'easypanel') items.push({ key: 'replan', name: actions.replan[0], run: () => action(row, 'replan') });
       }
-      if (!row.pending && row.status === 'failed') items.push({ key: 'retry', name: '重试开通', run: () => action(row, 'retry') });
+      if (!row.pending && row.status === 'failed' && !row.externalId.startsWith('voucher:')) {
+        items.push({ key: 'retry', name: '重试开通', run: () => action(row, 'retry') });
+      }
       if (!row.pending && ['active', 'suspended', 'failed'].includes(row.status)) {
         items.push({ key: 'terminate', name: '终止主机', run: () => action(row, 'terminate'), danger: true });
       }
@@ -68,7 +72,7 @@ export function Hosts({ hosts, filters, setFilters, show, create, action, isAdmi
   </>;
 }
 
-export function Nodes({ rows, edit, test, testing }) {
+export function Nodes({ rows, edit, test, testing, remove }) {
   const columns = [
     { title: '节点', dataIndex: 'name', render: (value, row) => <div className="cell-stack"><b>{value}</b><small>{row.url}</small></div> },
     { title: '面板', dataIndex: 'provider', render: (value) => <Provider value={value} /> },
@@ -80,6 +84,7 @@ export function Nodes({ rows, edit, test, testing }) {
     { title: '操作', render: (_, row) => <Space>
       <Button type="link" size="small" loading={testing === row.id} onClick={() => test(row)}>连接测试</Button>
       <Button type="link" size="small" onClick={() => edit(row)}>编辑</Button>
+      <Button type="link" size="small" danger onClick={() => remove(row)}>删除</Button>
     </Space> },
   ];
   return <><PageIntro title="节点管理" description="接入 EasyPanel 与宝塔面板，配置节点容量并检测连接。">
@@ -90,7 +95,7 @@ export function Nodes({ rows, edit, test, testing }) {
   </section></>;
 }
 
-export function Plans({ rows, edit, isAdmin }) {
+export function Plans({ rows, edit, isAdmin, remove }) {
   const columns = [
     { title: '套餐 / 编码', dataIndex: 'name', render: (value, row) => <div className="cell-stack"><b>{value}</b><small className="mono">{row.code}</small></div> },
     { title: '面板', dataIndex: 'provider', render: (value) => <Provider value={value} /> },
@@ -99,7 +104,10 @@ export function Plans({ rows, edit, isAdmin }) {
     { title: '标称月流量', dataIndex: 'traffic', render: (value) => value + ' GB' },
     { title: '参考月价', dataIndex: 'price', render: money },
     { title: '状态', dataIndex: 'enabled', render: (value) => <Tag color={value ? 'green' : 'default'}>{value ? '已上架' : '已下架'}</Tag> },
-    ...(isAdmin ? [{ title: '操作', render: (_, row) => <Button size="small" type="link" onClick={() => edit(row)}>编辑</Button> }] : []),
+    ...(isAdmin ? [{ title: '操作', render: (_, row) => <Space>
+      <Button size="small" type="link" onClick={() => edit(row)}>编辑</Button>
+      <Button size="small" type="link" danger onClick={() => remove(row)}>删除</Button>
+    </Space> }] : []),
   ];
   return <><PageIntro title={isAdmin ? '套餐管理' : '可用套餐'} description="按节点配置主机套餐。套餐编码用于魔方财务商品映射。">
     {isAdmin && <Button type="primary" icon={<PlusOutlined />} onClick={() => edit()}>创建套餐</Button>}
@@ -109,7 +117,7 @@ export function Plans({ rows, edit, isAdmin }) {
   </section></>;
 }
 
-export function Resellers({ rows, edit, rotate }) {
+export function Resellers({ rows, edit, rotate, enablePassword }) {
   const [search, setSearch] = useState('');
   const columns = [
     { title: '分销商', dataIndex: 'name', render: (value, row) => <div className="cell-stack"><b>{value}</b><small>{row.email}</small></div> },
@@ -119,6 +127,7 @@ export function Resellers({ rows, edit, rotate }) {
     { title: '令牌尾号', dataIndex: 'tokenHint', className: 'mono' },
     { title: '操作', render: (_, row) => <Space>
       <Button type="link" size="small" onClick={() => edit(row)}>编辑</Button>
+      {!row.login && <Button type="link" size="small" onClick={() => enablePassword(row)}>配置密码登录</Button>}
       <Button type="link" size="small" onClick={() => rotate(row)}>轮换令牌</Button>
     </Space> },
   ];
@@ -146,6 +155,7 @@ export function Integrations({ go, isAdmin, plans }) {
         </ol>
         <Space wrap>
           <Button type="primary" href="/downloads/hostlink.php" icon={<DownloadOutlined />}>下载服务器模块</Button>
+          <Button href="/downloads/EP_Agent.php" icon={<DownloadOutlined />}>SWAPIDC / VHMS 模块</Button>
           {isAdmin && <Button onClick={() => go('resellers')}>管理分销商 <ArrowRightOutlined /></Button>}
         </Space>
       </Card>
