@@ -48,9 +48,41 @@ export function openStore(filename, keyHex, demo) {
       id INTEGER PRIMARY KEY, action TEXT NOT NULL, target TEXT NOT NULL, actor TEXT NOT NULL,
       resellerId INTEGER REFERENCES resellers(id), result TEXT NOT NULL, createdAt TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS sales_accounts (
+      resellerId INTEGER PRIMARY KEY REFERENCES resellers(id),
+      parentId INTEGER REFERENCES resellers(id),
+      login TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      passwordHash TEXT NOT NULL,
+      customer INTEGER NOT NULL,
+      registeredAt TEXT NOT NULL,
+      activatedAt TEXT,
+      expiresAt TEXT,
+      validDays INTEGER,
+      domain TEXT,
+      verifiedAt TEXT
+    );
+    CREATE INDEX IF NOT EXISTS sales_parent ON sales_accounts(parentId);
+    CREATE TABLE IF NOT EXISTS sales_sessions (
+      hash TEXT PRIMARY KEY, resellerId INTEGER NOT NULL REFERENCES sales_accounts(resellerId), expiresAt TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS sales_email_codes (
+      resellerId INTEGER PRIMARY KEY REFERENCES sales_accounts(resellerId), hash TEXT NOT NULL,
+      createdAt TEXT NOT NULL, expiresAt TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS vouchers (
+      id INTEGER PRIMARY KEY, issuerId INTEGER REFERENCES resellers(id), planId INTEGER NOT NULL REFERENCES plans(id),
+      hash TEXT NOT NULL UNIQUE, hint TEXT NOT NULL, validDays INTEGER NOT NULL, createdAt TEXT NOT NULL,
+      redeemBy TEXT, revokedAt TEXT, redeemerId INTEGER REFERENCES resellers(id), domain TEXT, hostExpiresAt TEXT
+    );
+    CREATE TABLE IF NOT EXISTS announcements (
+      id INTEGER PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, publishedAt TEXT, createdAt TEXT NOT NULL
+    );
   `);
   if (!db.prepare('PRAGMA table_info(nodes)').all().some(({ name }) => name === 'ftpHost')) {
     db.exec("ALTER TABLE nodes ADD COLUMN ftpHost TEXT; ALTER TABLE nodes ADD COLUMN ftpPort INTEGER NOT NULL DEFAULT 21");
+  }
+  if (!db.prepare('PRAGMA table_info(hosts)').all().some(({ name }) => name === 'pendingValue')) {
+    db.exec('ALTER TABLE hosts ADD COLUMN pendingValue TEXT');
   }
   const mode = demo ? 'demo' : 'production';
   const existing = db.prepare("SELECT value FROM settings WHERE key='mode'").get()?.value;

@@ -2,6 +2,7 @@ import express from 'express';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import nodemailer from 'nodemailer';
 import { createApi } from './api.js';
 import { openStore, seedDemo } from './store.js';
 
@@ -31,9 +32,19 @@ app.use((req, res, next) => {
   }
   next();
 });
-app.use('/api', createApi({ store, demo, adminToken, allowHttp: process.env.ALLOW_HTTP_NODES === '1' }));
+const smtp = process.env.SMTP_URL && process.env.SMTP_FROM
+  ? nodemailer.createTransport(process.env.SMTP_URL, { requireTLS: true, connectionTimeout: 8000, socketTimeout: 10000 }) : null;
+const mail = smtp && ((to, code) => smtp.sendMail({
+  from: process.env.SMTP_FROM, to, subject: 'HostLink 邮箱验证码',
+  text: `你的 HostLink 邮箱验证码为 ${code}，10 分钟内有效。`,
+}));
+app.use('/api', createApi({ store, demo, adminToken, allowHttp: process.env.ALLOW_HTTP_NODES === '1',
+  mail, openRegistration: demo || process.env.ALLOW_RESELLER_REGISTRATION === '1' }));
 app.get('/downloads/hostlink.php', (req, res) => {
   res.type('application/octet-stream').download(resolve('integrations/idcsmart/hostlink/hostlink.php'), 'hostlink.php');
+});
+app.get('/downloads/EP_Agent.php', (req, res) => {
+  res.type('application/octet-stream').download(resolve('integrations/legacy/EP_Agent/EP_Agent.php'), 'EP_Agent.php');
 });
 
 if ((development || demo) && (development || !existsSync('dist/index.html'))) {
