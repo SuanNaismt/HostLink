@@ -26,6 +26,7 @@ test('分销授权、并发幂等与双面板生命周期', async (t) => {
   let createPending;
   let releaseCreate;
   let loseStop = true;
+  let loseEpPasswordResponse = true;
   const pending = new Promise((resolve) => { createPending = resolve; });
   const gate = new Promise((resolve) => { releaseCreate = resolve; });
   const upstream = express();
@@ -35,13 +36,23 @@ test('分销授权、并发幂等与双面板生命周期', async (t) => {
     assert.equal(c, 'whm');
     assert.equal(s, md5(a + 'ep-secret' + r));
     calls.push(a);
-    if (a === 'add_vh') {
+    if (a === 'add_vh' && req.body.edit === '1') {
+      assert.equal(product_id, '4');
+      assert.ok(name.startsWith('hl'));
+    } else if (a === 'add_vh') {
       assert.equal(product_id, '3');
       assert.equal(domain, 'demo.example.com');
       assert.ok(passwd.startsWith('Hl9'));
       assert.ok(name.startsWith('hl'));
       createPending();
       await gate;
+    }
+    if (a === 'change_password') {
+      assert.equal(passwd, 'NewEasyPanelPassword!');
+      if (loseEpPasswordResponse) {
+        loseEpPasswordResponse = false;
+        return res.status(504).end();
+      }
     }
     if (a === 'update_vh') assert.ok(['0', '1'].includes(status));
     return res.type('xml').send(`<${a}><result status="200"/></${a}>`);
@@ -64,6 +75,11 @@ test('分销授权、并发幂等与双面板生命周期', async (t) => {
       return res.json({ siteStatus: true, siteId: 7, ftpStatus: true, ftpUser: username, ftpPass: req.body.ftp_password });
     }
     if (action === 'SetStatus') assert.equal(req.body.id, '8');
+    if (action === 'SetUserPassword') {
+      assert.equal(req.body.id, '8');
+      assert.ok(ftp.has(req.body.ftp_username));
+      assert.equal(req.body.new_password, 'NewBtPassword123');
+    }
     if (action === 'SiteStop') {
       assert.equal(req.body.name, 'bt.example.com');
       if (loseStop) {
@@ -137,12 +153,22 @@ test('分销授权、并发幂等与双面板生命周期', async (t) => {
   await post('/v1/services/mf-1/renew', renew, 200, token);
   assert.equal((await post('/v1/services/mf-1/renew', renew, 200, token)).expiresAt, renew.expiresAt);
   assert.equal((await post('/v1/services/mf-1/resume', {}, 200, token)).status, 'active');
+  const updatedPlan = await post('/plans', { ...plan, code: 'host-ep-upgrade', nodeId: ep.id, template: '4' }, 201);
+  await request('/resellers/' + first.id, { method: 'PUT',
+    payload: { name: 'A', email: 'a@example.com', quota: 1, enabled: true, planIds: [planA.id, updatedPlan.id] } });
+  assert.equal((await post('/v1/services/mf-1/replan', { planCode: updatedPlan.code }, 200, token)).planCode, updatedPlan.code);
+  assert.equal((await post('/v1/services/mf-1/password', { password: 'NewEasyPanelPassword!' }, 502, token)).requiresReview, true);
+  await request('/v1/services/mf-1/credentials', { token, expected: 409 });
+  await post('/hosts/' + host.id + '/actions/resolve', { applied: true });
+  assert.equal((await request('/v1/services/mf-1/credentials', { token })).password, 'NewEasyPanelPassword!');
   assert.equal((await post('/v1/services/mf-1/terminate', {}, 200, token)).status, 'terminated');
 
   const btHost = await post('/v1/services', { ...body, domain: 'bt.example.com', planCode: 'host-bt' }, 201, second.token);
   const details = await request('/v1/services/mf-1/credentials', { token: second.token });
   assert.equal(details.hostname, 'ftp.example.com');
   assert.equal(details.type, 'ftps');
+  await post('/v1/services/mf-1/password', { password: 'NewBtPassword123' }, 200, second.token);
+  assert.equal((await request('/v1/services/mf-1/credentials', { token: second.token })).password, 'NewBtPassword123');
   const failed = await post('/v1/services/mf-1/suspend', {}, 502, second.token);
   assert.equal(failed.requiresReview, true);
   await post('/v1/services/mf-1/resume', {}, 409, second.token);
